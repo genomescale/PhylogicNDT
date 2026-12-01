@@ -8,21 +8,21 @@ from BuildTree.CellPopulationEngine import CellPopulationEngine
 from BuildTree.ClusterObject import Cluster
 from BuildTree.Tree import Tree
 from Cluster.DpEngine import DpEngine
+from SinglePatientTiming.TimingEngine import CENT_LOOKUP, CSIZE, TimingEngine
 from data.Patient import NDHistogram, Patient
 from data.Sample import TumorSample
 from data.SomaticEvents import CN_SegProfile
+from output.PhylogicOutput import PhylogicOutput
 
 
-def mutation_table(rows, *, counts=True):
+def mutation_table(rows, *, columns=("t_ref_count", "t_alt_count")):
     header = ["Chromosome", "Start_position", "Reference_Allele", "Tumor_Seq_Allele2"]
-    if counts:
-        header += ["t_ref_count", "t_alt_count"]
+    header.extend(columns)
     header += [f"ccf_raw_{i / 100}" for i in range(101)]
     lines = ["\t".join(header)]
-    for position, peak, depth in rows:
+    for position, peak, *fields in rows:
         values = ["1", str(position), "A", "T"]
-        if counts:
-            values += [str(depth), str(depth)]
+        values.extend(map(str, fields))
         values += ["1" if i == peak else "0" for i in range(101)]
         lines.append("\t".join(values))
     return StringIO("# mutation input\n\n" + "\n".join(lines) + "\n")
@@ -30,7 +30,7 @@ def mutation_table(rows, *, counts=True):
 
 def test_sample_loading_and_patient_concordance():
     samples = [
-        TumorSample(mutation_table([(101, 80, 20), (102, 50, 1)]), "tab", sample_name=name)
+        TumorSample(mutation_table([(101, 80, 20, 20), (102, 50, 1, 1)]), "tab", sample_name=name)
         for name in ("first", "second")
     ]
     patient = Patient()
@@ -45,7 +45,7 @@ def test_sample_loading_and_patient_concordance():
 
 
 def test_histograms_without_read_counts_load_and_preprocess():
-    sample = TumorSample(mutation_table([(101, 80, 20)], counts=False), "tab", sample_name="sample")
+    sample = TumorSample(mutation_table([(101, 80)], columns=()), "tab", sample_name="sample")
     patient = Patient()
     patient.sample_list = [sample]
     patient.preprocess_samples()
@@ -53,15 +53,76 @@ def test_histograms_without_read_counts_load_and_preprocess():
     assert sample.private_mutations == []
 
 
+def test_optional_minimum_coverage(tmp_path):
+    blacklist = tmp_path / "blacklist.tsv"
+    blacklist.write_text("1\t103\tA\tT\n")
+    rows = [(101, 80, 4, 3), (102, 80, 4, 4), (103, 80, 0, 0), (104, 80, "", 3)]
+    default = TumorSample(mutation_table(rows), "tab", artifact_blacklist=blacklist)
+    assert [mut.pos for mut in default.mutations] == [102, 104]
+    assert list(default.low_coverage_mutations) == ["1:101:A:T"]
+
+    for threshold in (None, 0):
+        sample = TumorSample(mutation_table(rows), "tab", min_coverage=threshold, artifact_blacklist=blacklist)
+        assert [mut.pos for mut in sample.mutations] == [101, 102, 104]
+        assert sample.low_coverage_mutations == {}
+        assert [mut.pos for mut in sample.artifacts_in_blacklist] == [103]
+
+
+def test_mutation_copy_number_round_trip(tmp_path):
+    counts = tmp_path / "counts.tsv"
+    counts.write_text("Chromosome\tStart_position\tReference_Allele\tTumor_Seq_Allele2\tt_ref_count\t"
+                      "t_alt_count\tlocal_cn_a1\tlocal_cn_a2\n"
+                      "1\t101\tA\tT\t30\t10\t0\t2.5\n"
+                      "1\t104\tA\tT\t30\t10\tnan\t2.5\n")
+    calculated = TumorSample(str(counts), "calc_ccf", purity=0.8, sample_name="calculated")
+    table = mutation_table([(102, 80, "NA", 2.25), (103, 60, 1.25, "")], columns=("local_cn_a1", "local_cn_a2"))
+    precomputed = TumorSample(table, "tab", sample_name="precomputed")
+    samples = [calculated, precomputed]
+    for sample in samples:
+        for mut in sample.mutations:
+            mut.cluster_assignment = 1
+    patient = SimpleNamespace(indiv_name=tmp_path / "patient", sample_list=samples)
+    PhylogicOutput().write_patient_mut_ccfs(patient, {1: [sample.mutations[0].ccf_1d for sample in samples]})
+
+    expected_cn = [(0, 2.5), (np.nan, 2.25), (1.25, np.nan)]
+    found_cn = []
+    for sample in samples:
+        loaded = TumorSample(tmp_path / "patient.mut_ccfs.txt", "post-clustering", sample_name=sample.sample_name)
+        assert len(loaded.mutations) == len(sample.mutations)
+        for original, reloaded in zip(sample.mutations, loaded.mutations):
+            found_cn.append((reloaded.local_cn_a1, reloaded.local_cn_a2))
+            np.testing.assert_array_equal(reloaded.ccf_1d, original.ccf_1d)
+    np.testing.assert_equal(found_cn, expected_cn)
+
+
 def test_copy_number_segment_rounding(tmp_path):
     segment = tmp_path / "segments.tsv"
     segment.write_text("chromosome\tstart_position\tend_position\ta1_cn\ta2_cn\n"
-                       "1\t10\t100\t0.5\t2.5\n")
+                       "1\t10\t100\t0.5\t2.5\n"
+                       f"1\t100\t200\t{np.nextafter(0.5, 0.)}\t2.4\n")
     profile = CN_SegProfile(str(segment))
-    interval = next(iter(profile.seg_tree["1"][50]))
-    # Keep the original half-up copy-number calls, rather than Python 3's
-    # round-to-even result (0, 2) at these boundary values.
-    assert interval.data[2:4] == [3, 1]
+    assert next(iter(profile.seg_tree["1"][50])).data[2:4] == [3, 1]
+    assert next(iter(profile.seg_tree["1"][150])).data[2:4] == [2, 0]
+
+
+def test_timing_half_copy_gain_concordance_across_samples(tmp_path):
+    patient = Patient()
+    for name, major_p, major_q in [("first", 2, 3), ("second", 2.5, 2.5)]:
+        segments = tmp_path / f"{name}.tsv"
+        centromere = CENT_LOOKUP["1"]
+        segments.write_text("Chromosome\tStart\tEnd\tA1.Seg.CN\tA2.Seg.CN\n"
+                            f"1\t0\t{centromere}\t1\t{major_p}\n"
+                            f"1\t{centromere}\t{CSIZE['1']}\t1\t{major_q}\n")
+        sample = TumorSample(mutation_table([(101, 100, 20, 20)]), "tab", sample_name=name,
+                             seg_file=str(segments), seg_input_type="timing_format", purity=0.8)
+        sample.mutations[0].cluster_assignment = 1
+        patient.sample_list.append(sample)
+
+    engine = TimingEngine(patient)
+    assert engine.sample_list[1].cn_states["1p"].cn_events[0].allelic_cn == 3
+    assert engine.all_cn_events["gain_1p"] == []
+    gain, = engine.all_cn_events["gain_1q"]
+    assert gain.allelic_cn == 3
 
 
 def test_seeded_dp_clustering_normalizes_histograms():
@@ -97,7 +158,7 @@ def test_tree_likelihood_and_cell_population_conserve_abundance():
 
 
 def test_sample_rebins_to_requested_grid():
-    sample = TumorSample(mutation_table([(101, 80, 20)]), "tab", ccf_grid_size=51)
+    sample = TumorSample(mutation_table([(101, 80, 20, 20)]), "tab", ccf_grid_size=51)
     assert sample.mutations[0].ccf_grid_size == 51
     assert np.argmax(sample.mutations[0].ccf_1d) == 40
 

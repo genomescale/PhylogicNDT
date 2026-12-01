@@ -85,10 +85,6 @@ def run_tool(args):
     DP_Cluster.run_DP_ND(N_iter=args.iter, PriorK={'r': args.Pi_k_r, 'mu': args.Pi_k_mu},
                          mode="maxpear", seed=args.seed)
 
-    patient_data.ClusteringResults = DP_Cluster.results
-    patient_data.cluster_temp_removed()
-    # sample_id = args.indiv_id
-
     # Output and visualization
     import output.PhylogicOutput
     phylogicoutput = output.PhylogicOutput.PhylogicOutput()

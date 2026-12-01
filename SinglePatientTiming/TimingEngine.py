@@ -6,6 +6,7 @@ import scipy.interpolate
 from scipy.special import logsumexp
 import random
 from data.Enums import CSIZE, CENT_LOOKUP
+from data.SomaticEvents import round_copy_number
 
 #TODO: get rid of these globals
 _chromosomes = tuple(map(str, range(1, 23))) + ('X',)
@@ -59,13 +60,13 @@ class TimingEngine(object):
                     elif 1. < sample.cn_states[region].cn_a1 <= 2.:
                         cn_a1 = 2.
                     else:
-                        cn_a1 = round(sample.cn_states[region].cn_a1)
+                        cn_a1 = round_copy_number(sample.cn_states[region].cn_a1)
                     if 0. <= sample.cn_states[region].cn_a2 < 1.:
                         cn_a2 = 0.
                     elif 1. < sample.cn_states[region].cn_a2 <= 2.:
                         cn_a2 = 2.
                     else:
-                        cn_a2 = round(sample.cn_states[region].cn_a2)
+                        cn_a2 = round_copy_number(sample.cn_states[region].cn_a2)
                     state = (cn_a1, cn_a2)
                     states_across_samples.setdefault(state, [])
                     states_across_samples[state].append(sample.cn_states[region])
@@ -324,11 +325,13 @@ class TimingSample(object):
                     seg_len = seg.length()
                 arm_bp += seg_len
                 cn_a1 = seg.data[1]['cn_a1']
-                if abs(cn_a1 - round(cn_a1)) <= .2:
-                    cn_a1 = round(cn_a1)
+                nearest_cn_a1 = round_copy_number(cn_a1)
+                if abs(cn_a1 - nearest_cn_a1) <= .2:
+                    cn_a1 = nearest_cn_a1
                 cn_a2 = seg.data[1]['cn_a2']
-                if abs(cn_a2 - round(cn_a2)) <= .2:
-                    cn_a2 = round(cn_a2)
+                nearest_cn_a2 = round_copy_number(cn_a2)
+                if abs(cn_a2 - nearest_cn_a2) <= .2:
+                    cn_a2 = nearest_cn_a2
                 state_tuple = (cn_a1, cn_a2)
                 state_bps.setdefault(state_tuple, 0)
                 state_bps[state_tuple] += seg_len
@@ -474,13 +477,13 @@ class TimingCNState(object):
         elif baseline < self.cn_a1 <= baseline + 1:
             cn_a1 = baseline + 1
         else:
-            cn_a1 = round(self.cn_a1)
+            cn_a1 = round_copy_number(self.cn_a1)
         if baseline - 1 <= self.cn_a2 < baseline:
             cn_a2 = baseline - 1
         elif baseline < self.cn_a2 <= baseline + 1:
             cn_a2 = baseline + 1
         else:
-            cn_a2 = round(self.cn_a2)
+            cn_a2 = round_copy_number(self.cn_a2)
         if cn_a1 != baseline:
             cn_type = cn_type_prefix + ('_gain' if self.cn_a1 > baseline else '_loss')
             ccf_hat = min(self.cn_a1 - baseline, 1.) if self.cn_a1 > baseline else min(baseline - self.cn_a1, 1.)

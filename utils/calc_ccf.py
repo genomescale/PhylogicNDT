@@ -85,7 +85,7 @@ def calc_ccf(local_cn_a1, local_cn_a2, alt_cnt, ref_cnt, purity, grid_size=101):
         subc_ccf_dist1 = ccf_dist_m1.copy()
         subc_ccf_dist2 = ccf_dist_m1.copy()
         subc_ccf_dist1[int(subclonal_frac_a2 * 100):] = 0
-        subc_ccf_dist2[int((1 - subclonal_frac_a2) * 100)] = 0
+        subc_ccf_dist2[int((1 - subclonal_frac_a2) * 100):] = 0
         sum_dist_1 = sum(subc_ccf_dist1)
         if sum_dist_1:
             subc_ccf_dist1 /= sum_dist_1

@@ -75,6 +75,23 @@ def comparison_frame():
     return pd.DataFrame(rows, columns=['sample', 'event1', 'event2', 'p_event1_win', 'p_event2_win', 'unknown'])
 
 
+@pytest.mark.parametrize('leaders', [('KRAS', 'MYC'), ('KRAS', 'MYC', 'NRAS')])
+def test_league_randomizes_tied_leaders_with_unique_ranks(leaders):
+    comparisons = [(first, second, 0, 0, 1) for first, second in itertools.combinations(leaders, 2)]
+    comparisons.extend((event, 'TP53', 1, 0, 0) for event in leaders)
+    rows = [(sample, *pair) for sample in ('s1', 's2') for pair in comparisons]
+    frame = pd.DataFrame(rows, columns=['sample', 'event1', 'event2', 'p_event1_win', 'p_event2_win', 'unknown'])
+    np.random.seed(7)
+    positions = League(frame).event_positions
+    expected_ranks = list(range(1, len(leaders) + 1))
+    for ranks in zip(*(positions[event] for event in leaders)):
+        assert sorted(ranks) == expected_ranks
+    assert set(positions['TP53']) == {len(leaders) + 1}
+    for event in leaders:
+        win_rate = positions[event].count(1) / len(positions[event])
+        assert win_rate == pytest.approx(1 / len(leaders), abs=0.06)
+
+
 @pytest.mark.parametrize('options,expected', [
     ({'keep_only_samples_w_event': 'KRAS'}, {'s1', 's3', 's5'}),
     ({'remove_samps_w_event': 'KRAS'}, {'s0', 's2', 's4'}),
@@ -101,6 +118,37 @@ def test_league_runs_permutations_and_writes_python3_pickle(tmp_path, monkeypatc
     assert all(np.isfinite(values).all() for values in league.log_odds_full_run.values())
     assert Path('cohort.log_odds.pdf').read_bytes().startswith(b'%PDF')
     plt.close('all')
+
+
+@pytest.mark.parametrize('entry_point', ['cli', 'notebook'])
+def test_league_combines_patient_comparison_files(tmp_path, monkeypatch, entry_point):
+    from LeagueModel.LeagueModel import run_league_model_ipython_notebook
+    from PhylogicNDT import build_parser, main
+    from output.PhylogicOutput import PhylogicOutput
+
+    monkeypatch.chdir(tmp_path)
+    pairs = {('TP53', 'KRAS'): (0.8, 0.1, 0.1), ('TP53', 'NRAS'): (0.6, 0.2, 0.2)}
+    for sample in ('s1', 's2'):
+        PhylogicOutput.write_comp_table(sample, pairs)
+    with open('s2.comp.tsv', 'a') as handle:
+        handle.write('\n')
+
+    command = ['LeagueModel', '-comps', 's1.comp.tsv', 's2.comp.tsv', '-cohort', 'cohort',
+               '-n_perms', '2', '-n_seasons', '12', '-percent_subset', '1', '--seed', '7']
+    if entry_point == 'cli':
+        assert main(command) == 0
+    else:
+        run_league_model_ipython_notebook(build_parser().parse_args(command))
+    plt.close('all')
+
+    expected = pd.DataFrame(
+        [(sample, *events, *probabilities) for sample in ('s1', 's2') for events, probabilities in pairs.items()],
+        columns=['sample', 'event1', 'event2', 'p_event1_win', 'p_event2_win', 'unknown'],
+    )
+    combined = pd.read_csv('cohort.comparisons.tsv', sep='\t')
+    pd.testing.assert_frame_equal(combined, expected)
+    with open('cohortfig_pkl.pkl', 'rb') as handle:
+        pd.testing.assert_frame_equal(pickle.load(handle).query_res_df, expected)
 
 
 def test_random_tree_simulation_cli(tmp_path, monkeypatch):
@@ -172,6 +220,14 @@ def test_ccf_histogram_normalization_and_mode():
     assert np.isfinite(histogram).all()
     assert histogram.sum() == pytest.approx(1)
     assert np.argmax(histogram) == 50
+    assert np.dot(histogram, np.linspace(0, 1, 101)) == pytest.approx(0.51470060)
+
+
+def test_fractional_major_copy_number_ccf():
+    histogram = calc_ccf(1, 1.5, 10, 30, 0.8)
+    assert histogram.sum() == pytest.approx(1)
+    assert np.dot(histogram, np.linspace(0, 1, 101)) == pytest.approx(0.59663831)
+    assert histogram[51:].sum() == pytest.approx(0.50632923)
 
 
 def test_timing_cli_with_direct_samples(tmp_path, monkeypatch):

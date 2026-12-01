@@ -1,11 +1,35 @@
 import os
 import sys
+import math
 from . import Enums
 import logging
 from intervaltree import IntervalTree
 
 import numpy as np
 import scipy.stats
+
+
+_MISSING_VALUES = {'', 'None', '-1.#IND', '1.#QNAN', '1.#IND', '-1.#QNAN', '#N/A', 'N/A', 'NA', '#NA',
+                   'NULL', 'NaN', '-NaN', 'nan', '-nan'}
+
+
+def _optional_float(value):
+    if value is None or (isinstance(value, str) and value.strip() in _MISSING_VALUES):
+        return np.nan
+    return float(value)
+
+
+def _optional_read_count(value):
+    count = _optional_float(value)
+    return None if math.isnan(count) else int(count)
+
+
+def round_copy_number(value):
+    """Round an allelic copy number to the nearest integer, with ties away from zero."""
+    fraction, whole = math.modf(value)
+    if abs(fraction) >= 0.5:
+        whole += math.copysign(1.0, fraction)
+    return whole
 
 
 ##########################################################
@@ -49,9 +73,8 @@ class SomMutation:
         self.pos = int(float(pos))
         self.ref = ref
         self.alt = alt
-        self.ref_cnt = int(
-            float(ref_cnt)) if ref_cnt is not None else None  # TODO: add support/handling for text CCF files
-        self.alt_cnt = int(float(alt_cnt)) if alt_cnt is not None else None
+        self.ref_cnt = _optional_read_count(ref_cnt)
+        self.alt_cnt = _optional_read_count(alt_cnt)
         self.gene = gene if gene is not None and 'unknown' not in gene.lower() else None
 
         self.blacklist_status = False  # is blacklisted mutation
@@ -126,15 +149,6 @@ class SomMutation:
         self.cluster_assignment = cluster_assignment  # moved to ND VirtualEvent
         # self.post_CCF_1d = None
 
-        # if local_cn_a1 is not None:
-        #    self.local_cn_a1 = float(local_cn_a1)
-        # else:
-        #    self.local_cn_a1 = np.nan
-        # if local_cn_a2 is not None:
-        #    self.local_cn_a2 = float(local_cn_a2)
-        # else:
-        #    self.local_cn_a2 = np.nan
-
     # except:
     #	err = str(sys.exc_info()[1])
     #	raise Exception('\n'.join(['Incorrect input format for variant ', err, 'please review input data!']))  # TODO:Print variant
@@ -195,8 +209,8 @@ class SomMutation:
         return self.var_str
 
     def clean_local_cn(self, cn1, cn2):
-        self.local_cn_a1 = float(cn1) if not np.nan else np.nan
-        self.local_cn_a2 = float(cn2) if not np.nan else np.nan
+        self.local_cn_a1 = _optional_float(cn1)
+        self.local_cn_a2 = _optional_float(cn2)
 
     # update allelic copy number AND assignment of mutation to a copy number event (arm level)
     def _phase_mutation(self, bam_file):
@@ -572,8 +586,8 @@ class CN_SegProfile:
                         min_a_cn = float(spl[a1_idx])
                         maj_a_cn = float(spl[a2_idx])
 
-                    clonal_cn_min_a = np.floor(min_a_cn + 0.5)
-                    clonal_cn_maj_a = np.floor(maj_a_cn + 0.5)
+                    clonal_cn_min_a = round_copy_number(min_a_cn)
+                    clonal_cn_maj_a = round_copy_number(maj_a_cn)
                     subc_cn_maj = clonal_cn_maj_a + np.sign(maj_a_cn - clonal_cn_maj_a)
                     subc_cn_min = clonal_cn_min_a + np.sign(min_a_cn - clonal_cn_min_a)
                     if subc_cn_maj == clonal_cn_maj_a:

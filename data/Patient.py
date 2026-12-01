@@ -263,10 +263,7 @@ class Patient:
 
                 elif mut.var_str not in vars_present_in_all:
                     if mut.var_str in joint_temporarily_removed:
-                        sample.artifacts_in_blacklist.append(mut)
-                        logging.warn(
-                            "Forcecalling Failure? Mutation {} not in {} but otherwise graylisted already.".format(
-                                str(mut), sample.sample_name))
+                        # The reassignment pass reports this event in the samples where it was observed.
                         continue
 
                     elif mut.var_str not in joint_temporarily_removed and self.impute_missing:
@@ -323,42 +320,51 @@ class Patient:
         return NDHistogram(combined_ccf, [x.var_str for x in self.sample_list[0].concordant_variants])
 
     def cluster_temp_removed(self):
-        clust_CCF_results = self.ClusteringResults.clust_CCF_dens
-        for mut in list(self.sample_list[0].low_coverage_mutations.values()):
-            mut_coincidence = np.ones(len(clust_CCF_results))
-            for i, sample in enumerate(self.sample_list):
+        """Assign events set aside in any sample using their overlap with the fitted clusters."""
+        cluster_densities = self.ClusteringResults.clust_CCF_dens
+        variant_ids = set()
+        blacklist = set()
+        self.unclustered_muts.clear()
+        for sample in self.sample_list:
+            variant_ids.update(sample.low_coverage_mutations)
+            blacklist.update(sample.known_blacklisted_mut)
+            blacklist.update(mut.var_str for mut in sample.artifacts_in_blacklist)
+            sample.unclustered_muts.clear()
+
+        for variant_id in sorted(variant_ids):
+            observed = []
+            for sample in self.sample_list:
                 try:
-                    mut = sample.get_mut_by_varstr(mut.var_str)
+                    mut = sample.get_mut_by_varstr(variant_id)
                 except KeyError:
-                    logging.warning(mut.var_str + ' not called across all samples')
-                    mut_coincidence.fill(np.nan)
-                    break
-                for ii, cluster_ccfs in enumerate(clust_CCF_results):
-                    cluster_ccf = cluster_ccfs[i]
-                    if abs(np.argmax(mut.ccf_1d) - np.argmax(cluster_ccf)) > 70:
-                        dot = 0.
-                    else:
-                        dot = max(sum(np.array(mut.ccf_1d) * cluster_ccf), .0001)
-                    mut_coincidence[ii] *= dot
-            if np.any(mut_coincidence > 0.):
-                cluster_assignment = np.argmax(mut_coincidence) + 1
-                for i, sample in enumerate(self.sample_list):
-                    mut = sample.get_mut_by_varstr(mut.var_str)
-                    mut.cluster_assignment = cluster_assignment
-                    mut.clust_ccf = clust_CCF_results[cluster_assignment - 1][i]
+                    continue
+                mut.cluster_assignment = None
+                mut.clust_ccf = None
+                observed.append((sample, mut))
+
+            if variant_id in blacklist:
+                continue
+            if len(observed) == len(self.sample_list):
+                scores = np.ones(len(cluster_densities))
+                for i, (_, mut) in enumerate(observed):
+                    ccf = np.asarray(mut.ccf_1d)
+                    peak = np.argmax(ccf)
+                    for k, cluster in enumerate(cluster_densities):
+                        if abs(peak - np.argmax(cluster[i])) > 70:
+                            scores[k] = 0.
+                        else:
+                            scores[k] *= max(sum(ccf * cluster[i]), .0001)
+                if np.any(scores > 0.):
+                    best = int(np.argmax(scores))
+                    for i, (_, mut) in enumerate(observed):
+                        mut.cluster_assignment = best + 1
+                        mut.clust_ccf = cluster_densities[best][i]
+                    continue
             else:
-                print(('Did not cluster ' + str(mut)))
-                self.unclustered_muts.append(mut.var_str)
-                for sample in self.sample_list:
-                    try:
-                        mut = sample.low_coverage_mutations[mut.var_str]
-                        sample.unclustered_muts.append(mut)
-                    except KeyError:
-                        print((mut.var_str + ' not found in ' + sample.sample_name))
-                # for sample in self.sample_list:
-                #     mut = sample.get_mut_by_varstr(mut.var_str)
-                #     mut.cluster_assignment = None
-                #     mut.clust_ccf = None
+                logging.warning('%s not called across all samples', variant_id)
+            self.unclustered_muts.append(variant_id)
+            for sample, mut in observed:
+                sample.unclustered_muts.append(mut)
 
     # def intersect_cn_trees(self):
     #     """

@@ -49,6 +49,14 @@ if the ccf histograms are absent - the `--maf_input_type` flag must be set to
 `calc_ccf` and sample purity must be provided. Also local copy number must
 be attached to each mutation in the maf with columns named `local_cn_a1` and `local_cn_a2`
 
+Earlier releases of `calc_ccf` left excess probability above the cutoff in one
+component of the CCF histogram for fractional major-allele copy numbers.
+Recomputing these histograms can change downstream cluster assignments.
+
+The default minimum read depth is 8. Mutations below the threshold in any
+sample are set aside for assignment after clustering. Python callers can pass
+`min_coverage=None` to disable depth filtering.
+
 CN_seg is optional to annotate copy-number information on the trees
 
 To specify number of iterations:
@@ -60,6 +68,7 @@ To specify number of iterations:
 
 ### BuildTree (and GrowthKinetics)
 BuildTree constructs trees and writes cell population abundance traces.
+The HTML report shows the top tree and offers other trees in the selector when they appear in at least 10 posterior iterations.
 Pass the resulting `_cell_population_mcmc_trace.tsv` file to GrowthKinetics
 to estimate growth rates across at least two samples.
 
@@ -98,6 +107,8 @@ To run SinglePatientTiming:
 ### LeagueModel
 LeagueModel requires an input of comparison tables.
 The comparison tables should be the output of SinglePatientTiming ending in ".comp.tsv"
+
+LeagueModel breaks equal season scores at random so each event receives a unique rank. Use `--seed` to reproduce the rankings.
 
 To run LeagueModel:
 

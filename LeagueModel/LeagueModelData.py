@@ -6,7 +6,6 @@ import numpy as np
 import seaborn as sns
 from matplotlib import gridspec
 import matplotlib.pyplot as plt
-import operator
 from scipy.stats import gaussian_kde
 import itertools
 import copy
@@ -60,22 +59,22 @@ class Season():
             self.table[event_pair[1]] += 1
 
     def get_sorted_league(self):
-        self.sorted_league = sorted(self.table.items(), key=operator.itemgetter(1), reverse=True)
+        """Rank events by points, drawing a uniform order within each tied group."""
+        events_by_score = {}
+        for event, score in self.table.items():
+            events_by_score.setdefault(score, []).append(event)
+
+        self.sorted_league = []
+        for score in sorted(events_by_score, reverse=True):
+            events = events_by_score[score]
+            if len(events) > 1:
+                np.random.shuffle(events)
+            self.sorted_league.extend((event, score) for event in events)
 
     def get_event_positions(self):
-        self.league_event_pos = {}
-        prev_score = -1
-        pos = 1
-        pos_counter = 1
-        for j,(eve,score) in enumerate(self.sorted_league):
-            if score == prev_score:
-                self.league_event_pos[eve] = pos
-                pos_counter += 1
-            else:
-                self.league_event_pos[eve] = pos_counter
-                prev_score = score
-                pos_counter += 1
-                pos = pos_counter
+        self.league_event_pos = {
+            event: position for position, (event, _) in enumerate(self.sorted_league, start=1)
+        }
 
     def extra_time(self, event1, event2):
         return 0

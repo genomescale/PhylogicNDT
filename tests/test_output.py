@@ -1,6 +1,7 @@
 """Exercise serialized reports with Python 3 and current plotting libraries."""
 
 import base64
+import csv
 import json
 import re
 from types import SimpleNamespace
@@ -19,8 +20,29 @@ def _density(bin_index):
     return density
 
 
-@pytest.mark.parametrize("iterations", [3, 25])
-def test_tree_report_round_trip(tmp_path, monkeypatch, iterations):
+@pytest.mark.parametrize(
+    "bins,weights,expected",
+    [
+        ((8, 13), (0.1, 0.9), (0.13, 0.13, 0.13)),  # Exact midpoint 0.125
+        ((1, 2), (0.5, 0.5), (0.01, 0.01, 0.02)),  # Float just below decimal 0.015
+    ],
+)
+def test_cluster_ccf_summary_rounding(tmp_path, bins, weights, expected):
+    density = np.zeros(101)
+    density[list(bins)] = weights
+    patient = SimpleNamespace(
+        indiv_name=tmp_path / "summary", sample_list=[SimpleNamespace(sample_name="sample")],
+    )
+    PhylogicOutput().write_patient_cluster_ccfs(patient, {1: [density]})
+
+    with (tmp_path / "summary.cluster_ccfs.txt").open() as stream:
+        row = next(csv.DictReader(stream, delimiter="\t"))
+    fields = ("postDP_ccf_mean", "postDP_ccf_CI_low", "postDP_ccf_CI_high")
+    assert tuple(float(row[key]) for key in fields) == expected
+
+
+@pytest.mark.parametrize("iterations,dtype", [(3, np.float32), (25, np.float64)])
+def test_tree_report_round_trip(tmp_path, monkeypatch, iterations, dtype):
     """Read integer counts from TSV and render even a short MCMC trace."""
     monkeypatch.chdir(tmp_path)
     densities = {1: [_density(100)], 2: [_density(40)]}
@@ -41,7 +63,11 @@ def test_tree_report_round_trip(tmp_path, monkeypatch, iterations):
     output = PhylogicOutput()
     output.write_patient_cluster_ccfs(patient, densities)
     output.write_patient_mut_ccfs(patient, densities)
-    output.write_tree_tsv([{"n_iter": iterations, "likelihood": -1., "edges": [(1, 2)]}], "report")
+    likelihoods = list(np.linspace(0.1, 0.9, iterations, dtype=dtype))
+    output.write_tree_tsv([{"n_iter": iterations, "likelihood": likelihoods, "edges": [(1, 2)]}], "report")
+    with (tmp_path / "report_build_tree_posteriors.tsv").open() as stream:
+        row = next(csv.DictReader(stream, delimiter="\t"))
+    assert json.loads(row["likelihood"]) == [float(value) for value in likelihoods]
     output.write_constrained_ccf_tsv({"sample": [(1, 100), (2, 40)]}, {1: [1], 2: [1, 2]}, "report")
     output.generate_html_from_tree(
         "report.mut_ccfs.txt", "report.cluster_ccfs.txt",
@@ -52,9 +78,28 @@ def test_tree_report_round_trip(tmp_path, monkeypatch, iterations):
     assert "@@" not in html
     tree_options = json.loads(re.search(r"let tree_options = (.*);", html).group(1))
     assert tree_options["child_dict"] == {"1": [2], "2": [], "null": [1]}
+    assert "let tree_switch_options = false;" in html
     table = json.loads(re.search(r"\.sample_name_table\((\{.*\})\)", html).group(1))
     assert base64.b64decode(table["pie_plots"][0], validate=True).startswith(b"\x89PNG\r\n\x1a\n")
     assert (tmp_path / "report_pie_plots/sample.pie_plot.svg").is_file()
+
+
+def test_tree_selector_only_offers_plotted_trees(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    trees = [
+        {None: [1], 1: [2, 3], 2: [], 3: []},
+        {None: [1], 1: [2], 2: [3], 3: []},
+        {None: [1], 1: [3], 2: [], 3: [2]},
+    ]
+    clusters = {c: {"muts": {f"gene{c}": {}}} for c in (1, 2, 3)}
+    PhylogicOutput.write_html_report("report", ["sample"], clusters, child_dicts=trees,
+                                     tree_iterations=[25, 10, 9])
+
+    html = (tmp_path / "report.phylogic_report.html").read_text()
+    selector = json.loads(re.search(r"let tree_switch_options = (.*);", html).group(1))
+    assert selector["tree_iterations"] == [25, 10]
+    assert [tree["1"] for tree in selector["child_dicts"]] == [[2, 3], [2]]
+    assert len(selector["tree_coordinates"]) == 2
 
 
 def test_pie_plot_png_independent_of_default_save_format():

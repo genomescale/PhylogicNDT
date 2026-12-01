@@ -1,4 +1,5 @@
 import os
+from decimal import Decimal, ROUND_HALF_UP
 
 import numpy as np
 import json
@@ -21,6 +22,8 @@ import matplotlib.pyplot as plt
 import xml.dom.minidom as dom
 
 import BuildTree.Tree
+
+_HUNDREDTH = Decimal("0.01")
 
 
 class PhylogicOutput(object):
@@ -408,12 +411,10 @@ class PhylogicOutput(object):
         if child_dicts and tree_iterations:
             tree_coordinates_list = []
             print('Plotting trees')
-            n_trees = 0
             for child_dict, ni in zip(child_dicts, tree_iterations):
-                # Always include the most frequent tree, including short runs.
-                if ni < 10 and n_trees:
+                # Posterior rows are sorted by count. Always show the first tree.
+                if ni < 10 and tree_coordinates_list:
                     break
-                n_trees += 1
                 n_muts = dict.fromkeys(child_dict, 0)
                 dist_from_parent = dict.fromkeys(itertools.chain(*child_dict.values()))
                 for parent in child_dict:
@@ -433,9 +434,11 @@ class PhylogicOutput(object):
 
             tree_options = {'patient': patient, 'cluster_dict': cluster_dict,
                             'child_dict': child_dicts[0], 'tree_coordinates': tree_coordinates_list[0]}
+            n_trees = len(tree_coordinates_list)
             if n_trees > 1:
-                tree_switch_options = {'patient': patient, 'cluster_dict': cluster_dict, 'child_dicts': child_dicts,
-                                       'tree_coordinates': tree_coordinates_list, 'tree_iterations': tree_iterations}
+                tree_switch_options = {'patient': patient, 'cluster_dict': cluster_dict,
+                                       'child_dicts': child_dicts[:n_trees], 'tree_coordinates': tree_coordinates_list,
+                                       'tree_iterations': tree_iterations[:n_trees]}
 
         if treatment_data:
             treatment_plot_options = {'treatments': treatment_data, 'samples': time_points,
@@ -966,7 +969,9 @@ class PhylogicOutput(object):
             Mean, confidence upper bound, confidence lower bound
         """
         grid_size = len(ccf)
-        mean = round(sum(ccf * np.arange(float(grid_size)) / (grid_size-1)), 2)
+        raw_mean = sum(ccf * np.arange(float(grid_size)) / (grid_size-1))
+        # Use the exact binary value when resolving decimal midpoint ties.
+        mean = float(Decimal.from_float(float(raw_mean)).quantize(_HUNDREDTH, rounding=ROUND_HALF_UP))
         high = int(mean * (grid_size-1))
         low = int(mean * (grid_size-1))
         while np.sum(ccf[low:high + 1]) < confidence:
@@ -1042,6 +1047,7 @@ class PhylogicOutput(object):
         df = pd.DataFrame(trees_mcmc_trace)
         df = df.sort_values(by='n_iter', ascending=False)
         df['edges'] = df['edges'].apply(self.reformat_edges_for_output)
+        df['likelihood'] = df['likelihood'].map(lambda values: json.dumps(values, default=float, allow_nan=False))
         df = df[['n_iter', 'likelihood', 'edges']]
         output_file = indiv_id + '_build_tree_posteriors.tsv'
         df.to_csv(output_file, sep='\t', index=False)

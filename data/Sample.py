@@ -6,6 +6,7 @@ import os
 import sys
 import logging
 import collections
+import csv
 import numpy as np
 from intervaltree import Interval, IntervalTree
 
@@ -14,9 +15,6 @@ from scipy.interpolate import interp1d
 from .SomaticEvents import SomMutation, CopyNumberEvent
 
 from utils.calc_ccf import calc_ccf as calc_ccf_
-
-na_values = {'-1.#IND', '1.#QNAN', '1.#IND', '-1.#QNAN', '#N/A', 'N/A', 'NA', '#NA', 'NULL', 'NaN', '-NaN', 'nan',
-             '-nan', ''}  # http://pandas.pydata.org/pandas-docs/stable/io.html#na-values
 
 
 class TumorSample:
@@ -41,7 +39,8 @@ class TumorSample:
 
     common_field_map = {"Hugo_Symbol": "gene", "t_alt_count": "alt_cnt", "observed_alt": "alt_cnt", "ref": "ref_cnt",
                         "t_ref_count": "ref_cnt", "Variant_Classification": "mut_category",
-                        "Protein_Change": "prot_change", "Variant_Type": "type_"}  # For reading TSV files.
+                        "Protein_Change": "prot_change", "Variant_Type": "type_",
+                        "local_cn_a1": "local_cn_a1", "local_cn_a2": "local_cn_a2"}  # For reading TSV files.
 
     def __init__(self, file_name, input_type,
                  indiv=None,
@@ -170,7 +169,8 @@ class TumorSample:
                 self.known_blacklisted_mut.add(mut.var_str)
                 mut.blacklist_status = True
 
-            if mut.alt_cnt is not None and mut.alt_cnt + mut.ref_cnt < min_coverage:
+            if (min_coverage is not None and mut.alt_cnt is not None and mut.ref_cnt is not None
+                    and mut.alt_cnt + mut.ref_cnt < min_coverage):
                 mut.graylist_status = True
             if (mut.type in ["INS", "DEL"]) and not use_indels:
                 mut.graylist_status = True
@@ -206,40 +206,21 @@ class TumorSample:
             return None
 
     def _read_post_clustering_results(self, filen):
-        from scipy.special import logsumexp as logsumexp_scipy
         mutation_list = []
         ccf_headers = ['preDP_ccf_' + str(i / 100.0) for i in range(0, 101, 1)]
-        with open(filen, 'r') as reader:
-            for line in reader:
-                values = line.strip().split('\t')
-                if line.startswith('Patient_ID'):
-                    header = dict((item, idx) for idx, item in enumerate(values))
-                else:
-                    sample_id = values[header['Sample_ID']]
-                    if sample_id == self.sample_name:
-                        cluster_id = int(values[header['Cluster_Assignment']])
-                        chromosome = values[header['Chromosome']]
-                        position = values[header['Start_position']]
-                        ref = values[header['Reference_Allele']]
-                        alt = values[header['Tumor_Seq_Allele']]
-                        ccf_1d = [float(values[header[i]]) for i in ccf_headers]
-                        # ccf_1d = np.clip(np.array(ccf_1d, dtype=np.float32), a_min=1e-20, a_max=None)
-                        # ccf_1d = np.log(ccf_1d, dtype=np.float32)
-                        # ccf_1d = np.exp(ccf_1d - logsumexp_scipy(ccf_1d))
-                        var_type = values[header['Variant_Type']]
-                        t_ref_count = self._get_count(values[header['t_ref_count']])
-                        t_alt_count = self._get_count(values[header['t_alt_count']])
-
-                        mutation = SomMutation(chromosome, position, ref, alt, ccf_1d,
-                                               ref_cnt=t_ref_count,
-                                               alt_cnt=t_alt_count,
-                                               gene=values[header['Hugo_Symbol']],
-                                               prot_change=values[header['Protein_change']],
-                                               mut_category=values[header['Variant_Classification']],
-                                               cluster_assignment=cluster_id,
-                                               from_sample=sample_id,
-                                               type_=var_type)
-                        mutation_list.append(mutation)
+        with open(filen, newline='') as reader:
+            for row in csv.DictReader(reader, delimiter='\t'):
+                if row['Sample_ID'] != self.sample_name:
+                    continue
+                mutation = SomMutation(
+                    row['Chromosome'], row['Start_position'], row['Reference_Allele'], row['Tumor_Seq_Allele'],
+                    [float(row[column]) for column in ccf_headers],
+                    ref_cnt=self._get_count(row['t_ref_count']), alt_cnt=self._get_count(row['t_alt_count']),
+                    gene=row['Hugo_Symbol'], prot_change=row['Protein_change'], mut_category=row['Variant_Classification'],
+                    cluster_assignment=int(row['Cluster_Assignment']), from_sample=row['Sample_ID'], type_=row['Variant_Type'],
+                    local_cn_a1=row.get('Allelic_CN_minor'), local_cn_a2=row.get('Allelic_CN_major'),
+                )
+                mutation_list.append(mutation)
         return mutation_list
 
     def _read_absolute_results(self, filen):
@@ -295,6 +276,8 @@ class TumorSample:
                 try:
                     local_cn_a1 = float(spl[h['local_cn_a1']])
                     local_cn_a2 = float(spl[h['local_cn_a2']])
+                    if not (np.isfinite(local_cn_a1) and np.isfinite(local_cn_a2)):
+                        raise ValueError("CCF calculation requires finite allele copy numbers")
                     if 't_alt_count' in h:
                         alt_cnt = int(float(spl[h['t_alt_count']]))
                     elif 'observed_alt' in h:

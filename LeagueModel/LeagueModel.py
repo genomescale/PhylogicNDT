@@ -1,30 +1,45 @@
+import csv
+import logging
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+import pandas as pd
+
 from . import LeagueModelData
 
+
+def _load_comparisons(args):
+    if args.comparison_fn is not None:
+        return pd.read_csv(args.comparison_fn, sep='\t')
+    if args.comps is None:
+        logging.error('Please Provide Input Data for League Model')
+        return None
+
+    combined_path = Path(args.cohort + '.comparisons.tsv')
+    with TemporaryDirectory(dir=combined_path.parent) as temp_dir:
+        temp_path = Path(temp_dir) / combined_path.name
+        with temp_path.open('w', newline='') as output:
+            writer = csv.writer(output, delimiter='\t', lineterminator='\n')
+            writer.writerow(['sample', 'event1', 'event2', 'p_event1_win', 'p_event2_win', 'unknown'])
+            for path in args.comps:
+                with open(path, newline='') as source:
+                    reader = csv.reader(source, delimiter='\t')
+                    next(reader, None)  # Each patient file has its own header.
+                    writer.writerows(row for row in reader if row)
+        comparisons = pd.read_csv(temp_path, sep='\t')
+        temp_path.replace(combined_path)
+    return comparisons
+
+
 def run_league_model(args):
-    import pandas as pd
     import pickle as pkl
     import random
     import matplotlib.pyplot as plt
-    import logging
 
-    if args.comparison_fn is not None:
-        full_comp_fn = args.comparison_fn
-    elif args.comparison_fn is None and args.comps is not None:
-        full_comp_fn = args.cohort + '.comparisons.tsv'
-        output = open(full_comp_fn, 'w')
-        output.write('\t'.join(['sample', 'event1', 'event2', 'p_event1_win', 'p_event2_win', 'unknown']) + '\n')
-        for fn in args.comps:
-            with open(fn, 'r') as input_fn:
-                for i, row in enumerate(input_fn):
-                    if i == 0: continue
-                    output.write(row)
-                output.write('\n')
-        output.close()
-    else:
-        logging.error('Please Provide Input Data for League Model')
+    query_res_df1 = _load_comparisons(args)
+    if query_res_df1 is None:
         return 0
 
-    query_res_df1 = pd.read_csv(full_comp_fn, sep='\t')
     final_samples = None
     if args.final_sample_list is not None:
         final_samples = []
@@ -141,29 +156,14 @@ def run_league_model(args):
 
 
 def run_league_model_ipython_notebook(args):
-    import pandas as pd
     import pickle as pkl
     import random
     import matplotlib.pyplot as plt
-    import logging
 
-    if args.comparison_fn is not None:
-        full_comp_fn = args.comparison_fn
-    elif args.comparison_fn is None and args.comps is not None:
-        full_comp_fn = args.cohort + '.comparisons.tsv'
-        output = open(full_comp_fn, 'w')
-        output.write('\t'.join(['sample', 'event1', 'event2', 'p_event1_win', 'p_event2_win', 'unknown']) + '\n')
-        for fn in args.comps:
-            with open(fn, 'r') as input_fn:
-                for i, row in enumerate(input_fn):
-                    if i == 0: continue
-                    output.write(row)
-        output.close()
-    else:
-        logging.error('Please Provide Input Data for League Model')
+    query_res_df1 = _load_comparisons(args)
+    if query_res_df1 is None:
         return 0
 
-    query_res_df1 = pd.read_csv(full_comp_fn, sep='\t')
     final_samples = None
     if args.final_sample_list is not None:
         final_samples = []
