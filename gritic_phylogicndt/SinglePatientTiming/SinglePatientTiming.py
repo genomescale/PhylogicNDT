@@ -1,9 +1,9 @@
 import logging
 import numpy as np
 import itertools
-from data.Patient import Patient
+from ..data.Patient import Patient
 from . import TimingEngine
-from output.PhylogicOutput import PhylogicOutput
+from ..output.PhylogicOutput import PhylogicOutput
 
 
 def run_tool(args):

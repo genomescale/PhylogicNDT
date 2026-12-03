@@ -10,8 +10,8 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pytest
 
-from BuildTree.Tree import Tree
-from output.PhylogicOutput import PhylogicOutput
+from gritic_phylogicndt.BuildTree.Tree import Tree
+from gritic_phylogicndt.output.PhylogicOutput import PhylogicOutput
 
 
 def _density(bin_index):

@@ -21,7 +21,7 @@ matplotlib.use('Agg')
 import matplotlib.pyplot as plt
 import xml.dom.minidom as dom
 
-import BuildTree.Tree
+from ..BuildTree.Tree import Tree
 
 _HUNDREDTH = Decimal("0.01")
 
@@ -268,7 +268,7 @@ class PhylogicOutput(object):
             for parent, child in e:
                 child_dicts[-1][parent].append(child)
         edges = edges_list[0]
-        tree = BuildTree.Tree.Tree()
+        tree = Tree()
         for identifier in set(itertools.chain(*edges)):
             if identifier:
                 tree.add_node(identifier)

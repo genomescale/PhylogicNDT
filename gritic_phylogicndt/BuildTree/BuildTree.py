@@ -6,10 +6,10 @@ import os
 def run_tool(args):
     logging.debug('Arguments {}'.format(args))
 
-    import data.Patient as Patient
+    from ..data import Patient
     from .CellPopulationEngine import CellPopulationEngine
     from .BuildTreeEngine import BuildTreeEngine
-    import output.PhylogicOutput
+    from ..output.PhylogicOutput import PhylogicOutput
 
     # init a Patient
     patient_data = Patient.Patient(indiv_name=args.indiv_id, driver_genes_file=args.driver_genes_file)
@@ -22,7 +22,7 @@ def run_tool(args):
     bt_engine = BuildTreeEngine(patient_data, seed=args.seed)
     bt_engine.build_tree(n_iter=args.n_iter)
     # Output and visualization
-    phylogicoutput = output.PhylogicOutput.PhylogicOutput()
+    phylogicoutput = PhylogicOutput()
     # Assign Top tree to Patient
     patient_data.TopTree = bt_engine.top_tree
     patient_data.TreeEnsemble = bt_engine.mcmc_trace

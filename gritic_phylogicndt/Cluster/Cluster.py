@@ -10,8 +10,8 @@ def run_tool(args):
         print("No output type specified, specify any combination of --html and --maf")
 
     # data storage objects
-    import data.Patient as Patient
-    import data.Sample as Sample
+    from ..data import Patient
+    from ..data import Sample
 
     from . import ClusterEngine
     from . import DpEngine
@@ -86,8 +86,8 @@ def run_tool(args):
                          mode="maxpear", seed=args.seed)
 
     # Output and visualization
-    import output.PhylogicOutput
-    phylogicoutput = output.PhylogicOutput.PhylogicOutput()
+    from ..output.PhylogicOutput import PhylogicOutput
+    phylogicoutput = PhylogicOutput()
     cluster_ccfs = {i + 1: ccf_hists for i, ccf_hists in enumerate(patient_data.ClusteringResults.clust_CCF_dens)}
     phylogicoutput.write_patient_cluster_ccfs(patient_data, cluster_ccfs)
     phylogicoutput.write_patient_mut_ccfs(patient_data, cluster_ccfs)
@@ -102,9 +102,9 @@ def run_tool(args):
                                                              treatment_file=args.treatment_data)
 
     else:  # run build tree next
-        import BuildTree.BuildTree
+        from ..BuildTree import BuildTree
         args.cluster_ccf_file = '{}.cluster_ccfs.txt'.format(patient_data.indiv_name)
         args.mutation_ccf_file = '{}.mut_ccfs.txt'.format(patient_data.indiv_name)
         args.n_iter = args.iter
         args.blacklist_cluster = None
-        BuildTree.BuildTree.run_tool(args)
+        BuildTree.run_tool(args)

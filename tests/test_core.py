@@ -4,15 +4,15 @@ from types import SimpleNamespace
 
 import numpy as np
 
-from BuildTree.CellPopulationEngine import CellPopulationEngine
-from BuildTree.ClusterObject import Cluster
-from BuildTree.Tree import Tree
-from Cluster.DpEngine import DpEngine
-from SinglePatientTiming.TimingEngine import CENT_LOOKUP, CSIZE, TimingEngine
-from data.Patient import NDHistogram, Patient
-from data.Sample import TumorSample
-from data.SomaticEvents import CN_SegProfile
-from output.PhylogicOutput import PhylogicOutput
+from gritic_phylogicndt.BuildTree.CellPopulationEngine import CellPopulationEngine
+from gritic_phylogicndt.BuildTree.ClusterObject import Cluster
+from gritic_phylogicndt.BuildTree.Tree import Tree
+from gritic_phylogicndt.Cluster.DpEngine import DpEngine
+from gritic_phylogicndt.SinglePatientTiming.TimingEngine import CENT_LOOKUP, CSIZE, TimingEngine
+from gritic_phylogicndt.data.Patient import NDHistogram, Patient
+from gritic_phylogicndt.data.Sample import TumorSample
+from gritic_phylogicndt.data.SomaticEvents import CN_SegProfile
+from gritic_phylogicndt.output.PhylogicOutput import PhylogicOutput
 
 
 def mutation_table(rows, *, columns=("t_ref_count", "t_alt_count")):
@@ -165,8 +165,8 @@ def test_sample_rebins_to_requested_grid():
 
 def test_cell_population_command_uses_supplied_tree_and_iterations(tmp_path, monkeypatch):
     import csv
-    from PhylogicNDT import main
-    from output.PhylogicOutput import PhylogicOutput
+    from gritic_phylogicndt.cli import main
+    from gritic_phylogicndt.output.PhylogicOutput import PhylogicOutput
 
     samples = ["first", "second"]
     sif = tmp_path / "samples.sif"

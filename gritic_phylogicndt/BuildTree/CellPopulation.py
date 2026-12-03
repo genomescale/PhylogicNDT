@@ -10,7 +10,7 @@ from .BuildTree import parse_sif_file, load_clustering_results
 def run_tool(args):
     logging.debug('Arguments {}'.format(args))
 
-    import data.Patient as Patient
+    from ..data import Patient
     from .Tree import Tree
     from .CellPopulationEngine import CellPopulationEngine
     from .BuildTreeEngine import BuildTreeEngine
@@ -35,8 +35,8 @@ def run_tool(args):
     cell_ancestry = bt_engine.get_cell_ancestry()
     cell_abundance = cp_engine.get_cell_abundance_across_samples(constrained_ccf)
     # Output and visualization
-    import output.PhylogicOutput
-    phylogicoutput = output.PhylogicOutput.PhylogicOutput()
+    from ..output.PhylogicOutput import PhylogicOutput
+    phylogicoutput = PhylogicOutput()
     # TODO write cell population MCMC trace to file
     phylogicoutput.write_all_cell_abundances(cp_engine.get_all_cell_abundances(), args.indiv_id)
     phylogicoutput.write_constrained_ccf_tsv(constrained_ccf, cell_ancestry, args.indiv_id)
@@ -53,7 +53,7 @@ def run_tool(args):
 
 
 def load_tree_edges_file(tree_tsv):
-    from output.PhylogicOutput import PhylogicOutput
+    from ..output.PhylogicOutput import PhylogicOutput
 
     with open(tree_tsv, 'r') as reader:
         top_tree = next(csv.DictReader(reader, delimiter='\t'))

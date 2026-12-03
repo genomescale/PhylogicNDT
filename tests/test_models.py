@@ -15,11 +15,11 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from GrowthKinetics.GrowthKineticsEngine import GrowthKineticsEngine
-from LeagueModel.LeagueModelData import League
-from PhylogicSim.SimEngine import gen_sample_from_tree_all, get_siblings, run_simulations
-from SinglePatientTiming.TimingEngine import TimingMut
-from utils.calc_ccf import calc_ccf
+from gritic_phylogicndt.GrowthKinetics.GrowthKineticsEngine import GrowthKineticsEngine
+from gritic_phylogicndt.LeagueModel.LeagueModelData import League
+from gritic_phylogicndt.PhylogicSim.SimEngine import gen_sample_from_tree_all, get_siblings, run_simulations
+from gritic_phylogicndt.SinglePatientTiming.TimingEngine import TimingMut
+from gritic_phylogicndt.utils.calc_ccf import calc_ccf
 
 
 def test_simulation_tree_uses_current_networkx_iterators():
@@ -104,7 +104,7 @@ def test_league_filters_snapshot_dictionary_keys(tmp_path, options, expected):
 
 
 def test_league_runs_permutations_and_writes_python3_pickle(tmp_path, monkeypatch):
-    from PhylogicNDT import main
+    from gritic_phylogicndt.cli import main
 
     monkeypatch.chdir(tmp_path)
     comparison_frame().to_csv('comparisons.tsv', sep='\t', index=False)
@@ -122,9 +122,9 @@ def test_league_runs_permutations_and_writes_python3_pickle(tmp_path, monkeypatc
 
 @pytest.mark.parametrize('entry_point', ['cli', 'notebook'])
 def test_league_combines_patient_comparison_files(tmp_path, monkeypatch, entry_point):
-    from LeagueModel.LeagueModel import run_league_model_ipython_notebook
-    from PhylogicNDT import build_parser, main
-    from output.PhylogicOutput import PhylogicOutput
+    from gritic_phylogicndt.LeagueModel.LeagueModel import run_league_model_ipython_notebook
+    from gritic_phylogicndt.cli import build_parser, main
+    from gritic_phylogicndt.output.PhylogicOutput import PhylogicOutput
 
     monkeypatch.chdir(tmp_path)
     pairs = {('TP53', 'KRAS'): (0.8, 0.1, 0.1), ('TP53', 'NRAS'): (0.6, 0.2, 0.2)}
@@ -152,7 +152,7 @@ def test_league_combines_patient_comparison_files(tmp_path, monkeypatch, entry_p
 
 
 def test_random_tree_simulation_cli(tmp_path, monkeypatch):
-    from PhylogicNDT import main
+    from gritic_phylogicndt.cli import main
 
     monkeypatch.chdir(tmp_path)
     command = ['PhylogicSim', '-i', 'random_tree', '-ns', '2', '-nodes', '3', '-nm', '24',
@@ -175,7 +175,7 @@ import json
 import sys
 import numpy as np
 import pandas as pd
-from LeagueModel.LeagueModelData import League
+from gritic_phylogicndt.LeagueModel.LeagueModelData import League
 np.random.seed(7)
 league = League(pd.read_csv(sys.argv[1], sep='\\t'), cohort='test')
 print(json.dumps(league.event_positions, sort_keys=True))
@@ -231,7 +231,7 @@ def test_fractional_major_copy_number_ccf():
 
 
 def test_timing_cli_with_direct_samples(tmp_path, monkeypatch):
-    from PhylogicNDT import main
+    from gritic_phylogicndt.cli import main
 
     monkeypatch.chdir(tmp_path)
     columns = ['Patient_ID', 'Sample_ID', 'Cluster_Assignment', 'Chromosome', 'Start_position',

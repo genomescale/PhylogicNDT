@@ -7,12 +7,12 @@ import numpy as np
 import pytest
 from scipy.special import logsumexp
 
-from Cluster.ClusterEngine import ClusterEngine
-from Cluster.DpEngine import DpEngine
-from data.Patient import NDHistogram, Patient
-from data.Sample import TumorSample
-from data.SomaticEvents import CopyNumberEvent
-from output.PhylogicOutput import PhylogicOutput
+from gritic_phylogicndt.Cluster.ClusterEngine import ClusterEngine
+from gritic_phylogicndt.Cluster.DpEngine import DpEngine
+from gritic_phylogicndt.data.Patient import NDHistogram, Patient
+from gritic_phylogicndt.data.Sample import TumorSample
+from gritic_phylogicndt.data.SomaticEvents import CopyNumberEvent
+from gritic_phylogicndt.output.PhylogicOutput import PhylogicOutput
 
 
 @pytest.mark.parametrize("samples,bins", [(1, 51), (4, 101), (20, 201)])

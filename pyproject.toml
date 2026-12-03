@@ -3,9 +3,9 @@ requires = ["hatchling>=1.27"]
 build-backend = "hatchling.build"
 
 [project]
-name = "PhylogicNDT"
-version = "2.0.1"
-description = "Analysis of tumor heterogeneity and evolution"
+name = "gritic-phylogicndt"
+version = "0.1.0"
+description = "GRITIC fork of PhylogicNDT for analysis of tumor heterogeneity and evolution"
 readme = "README.md"
 requires-python = ">=3.11"
 license = "LicenseRef-PhylogicNDT"
@@ -25,34 +25,14 @@ dependencies = [
 test = ["pytest>=8", "build>=1.2"]
 
 [project.scripts]
-PhylogicNDT = "PhylogicNDT:main"
+gritic-phylogicndt = "gritic_phylogicndt.cli:main"
 
 [tool.hatch.build.targets.wheel]
-only-include = [
-    "PhylogicNDT.py",
-    "BuildTree",
-    "Cluster",
-    "GrowthKinetics",
-    "LeagueModel",
-    "PhylogicSim",
-    "SinglePatientTiming",
-    "data",
-    "output",
-    "utils",
-]
+packages = ["gritic_phylogicndt"]
 
 [tool.hatch.build.targets.sdist]
 include = [
-    "/PhylogicNDT.py",
-    "/BuildTree",
-    "/Cluster",
-    "/GrowthKinetics",
-    "/LeagueModel",
-    "/PhylogicSim",
-    "/SinglePatientTiming",
-    "/data",
-    "/output",
-    "/utils",
+    "/gritic_phylogicndt",
     "/ExampleData",
     "/ExampleRuns",
     "/tests",

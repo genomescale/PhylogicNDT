@@ -5,8 +5,8 @@ import scipy.stats
 import scipy.interpolate
 from scipy.special import logsumexp
 import random
-from data.Enums import CSIZE, CENT_LOOKUP
-from data.SomaticEvents import round_copy_number
+from ..data.Enums import CSIZE, CENT_LOOKUP
+from ..data.SomaticEvents import round_copy_number
 
 #TODO: get rid of these globals
 _chromosomes = tuple(map(str, range(1, 23))) + ('X',)

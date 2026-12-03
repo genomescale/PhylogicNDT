@@ -3,7 +3,7 @@ import numpy as np
 
 from scipy.special import logsumexp as logsumexp_scipy
 
-import data.SomaticEvents as SomaticEvents
+from ..data import SomaticEvents
 from .ClusterObject import Cluster
 
 

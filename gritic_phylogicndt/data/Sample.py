@@ -14,7 +14,7 @@ from scipy.interpolate import interp1d
 
 from .SomaticEvents import SomMutation, CopyNumberEvent
 
-from utils.calc_ccf import calc_ccf as calc_ccf_
+from ..utils.calc_ccf import calc_ccf as calc_ccf_
 
 
 class TumorSample:

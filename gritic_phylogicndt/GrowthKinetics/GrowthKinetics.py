@@ -4,7 +4,7 @@ from collections import defaultdict
 
 def run_tool(args):
     logging.debug('Arguments {}'.format(args))
-    import data.Patient as Patient
+    from ..data import Patient
     from .GrowthKineticsEngine import GrowthKineticsEngine
 
     patient_data = Patient.Patient(indiv_name=args.indiv_id)
@@ -14,8 +14,8 @@ def run_tool(args):
                                  n_iter=min(num_itertaions, args.n_iter))
 
     # Output and visualization
-    import output.PhylogicOutput
-    phylogicoutput = output.PhylogicOutput.PhylogicOutput()
+    from ..output.PhylogicOutput import PhylogicOutput
+    phylogicoutput = PhylogicOutput()
     phylogicoutput.write_growth_rate_tsv(gk_engine.growth_rates, args.indiv_id)
     phylogicoutput.plot_growth_rates(gk_engine.growth_rates, args.indiv_id)
 

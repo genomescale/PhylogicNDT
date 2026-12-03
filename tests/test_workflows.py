@@ -7,7 +7,7 @@ import numpy as np
 
 
 def run_tool(directory, *args):
-    result = subprocess.run([sys.executable, "-m", "PhylogicNDT", *args],
+    result = subprocess.run([sys.executable, "-m", "gritic_phylogicndt", *args],
                             cwd=directory, capture_output=True, text=True, timeout=120)
     assert result.returncode == 0, result.stdout[-4000:] + result.stderr[-4000:]
 
